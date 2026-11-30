@@ -1,5 +1,5 @@
 // tb_vga.v
-// Testa o VGA: tempo de uma linha, linhas por tela e as cores da tela.
+// Testa o VGA: tempo de uma linha, linhas por tela, as cores da tela e o ranking.
 //
 // Pra rodar no ModelSim: do sim/simular.do
 
@@ -30,8 +30,16 @@ module tb_vga;
                        .hex3(h3), .hex2(h2), .hex1(h1), .hex0(h0),
                        .dp3(p3), .dp2(p2), .dp1(p1), .dp0(p0));
 
+    // ranking: o testbench faz o papel do Nios escrevendo no "PIO"
+    reg  [31:0] dado_ranking = 32'h0007FFFF;   // posicao 7 = nao grava
+    wire        rk_cartao, rk_tempo;
+    wire [1:0]  rk_medalha;
+    ranking_tela u_ranking (.clk(clk), .dado(dado_ranking), .x(tx), .y(ty),
+                            .no_cartao(rk_cartao), .medalha(rk_medalha), .no_tempo(rk_tempo));
+
     tela u_tela (.modo(modo), .contando(contando), .tempo(tempo),
                  .hex3(h3), .hex2(h2), .hex1(h1), .hex0(h0), .ponto(p3),
+                 .rank_cartao(rk_cartao), .rank_medalha(rk_medalha), .rank_tempo(rk_tempo),
                  .x(tx), .y(ty), .visivel(tvis), .r(r), .g(g), .b(b));
 
     integer erros = 0;
@@ -99,13 +107,35 @@ module tb_vga;
         modo = 1;                 confere_cor(12'h00F, "PLAY sem ponto");
         modo = 0;
 
-        // barra: 243 ms -> 243/16 = 15 pixels (x de 0 a 15), linhas 380 a 409
-        tx = 10;  ty = 390;       confere_cor(12'hFFF, "barra branca em x=10");
-        tx = 20;  ty = 390;       confere_cor(12'h000, "fim da barra em x=20");
+        // barra: 243 ms -> 243/16 = 15 pixels (x de 0 a 15), linhas 344 a 363
+        tx = 10;  ty = 350;       confere_cor(12'hFFF, "barra branca em x=10");
+        tx = 20;  ty = 350;       confere_cor(12'h000, "fim da barra em x=20");
         tx = 10;  ty = 100;       confere_cor(12'h000, "fora da faixa da barra");
         tempo = 16'h9999;
-        tx = 620; ty = 390;       confere_cor(12'hFFF, "9999 ms chega em x=620");
+        tx = 620; ty = 350;       confere_cor(12'hFFF, "9999 ms chega em x=620");
         tvis = 0; modo = 1;       confere_cor(12'h000, "fora da area visivel = preto");
+
+        // podio do ranking: 3 cartoes de 213 pixels nas linhas 392 a 467
+        // 1o lugar: cartao em x 8..204, numero "1" em x 20..43 (segmentos b e c em x 39..43),
+        // tracinho em x 52..63, primeiro digito do tempo em x 74..97 e ponto em x 101..105
+        tvis = 1; modo = 0; tempo = 16'h0243;
+        tx = 41;  ty = 415;       confere_cor(12'h000, "ranking vazio nao aparece");
+        dado_ranking = {13'd0, 3'd0, 16'h0243};   // 1o lugar = 0.243
+        @(posedge clk); @(posedge clk);
+        dado_ranking = 32'h0007FFFF;
+        @(posedge clk);
+        tx = 41;  ty = 415;       confere_cor(12'hFC2, "podio: 1o lugar em ouro");
+        tx = 12;  ty = 400;       confere_cor(12'h125, "podio: fundo do cartao");
+        tx = 58;  ty = 430;       confere_cor(12'hFFF, "podio: tracinho");
+        tx = 85;  ty = 412;       confere_cor(12'hFFF, "podio: 0 do tempo (segmento a)");
+        tx = 85;  ty = 430;       confere_cor(12'h125, "podio: 0 sem o segmento g");
+        tx = 103; ty = 447;       confere_cor(12'hFFF, "podio: ponto do tempo");
+        tx = 450; ty = 400;       confere_cor(12'h000, "podio: 3o lugar vazio");
+        modo = 1; tx = 41; ty = 415;  confere_cor(12'hFC2, "podio aparece no PLAY");
+        modo = 2;                     confere_cor(12'hF00, "podio some na espera");
+        dado_ranking = {13'd0, 3'd0, 16'hFFFF};   // KEY1: apaga
+        @(posedge clk); @(posedge clk);
+        modo = 0;                     confere_cor(12'h000, "podio apagado");
 
         if (erros == 0) $display(">>> TODOS OS TESTES DO VGA PASSARAM");
         else            $display(">>> %0d ERRO(S)", erros);
