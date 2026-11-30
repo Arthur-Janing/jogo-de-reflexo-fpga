@@ -22,7 +22,7 @@ Araranguá, 2026
 
 ## Resumo
 
-Este trabalho apresenta um jogo de tempo de reação feito na placa DE10-Lite (FPGA MAX 10). O jogador aperta um botão para começar, espera os LEDs acenderem depois de um tempo sorteado e aperta de novo o mais rápido que conseguir. O tempo aparece no display de 7 segmentos em milissegundos, e o programa guarda o recorde e um ranking dos 5 melhores tempos. A medição do tempo foi feita em hardware próprio, em Verilog, e as regras do jogo rodam num processador Nios II (soft processor) montado dentro da FPGA e programado em C. O projeto também tem uma saída VGA opcional, que mostra no monitor, em tamanho grande, o mesmo texto dos displays, com a cor da tela mudando conforme o momento do jogo, e o ranking dos 5 melhores, que o Nios manda para o hardware desenhar. O sistema foi simulado no ModelSim, compilado no Quartus Prime Lite 18.1 e testado na placa.
+Este trabalho apresenta um jogo de tempo de reação feito na placa DE10-Lite (FPGA MAX 10). O jogador aperta um botão para começar, espera os LEDs acenderem depois de um tempo sorteado e aperta de novo o mais rápido que conseguir. O tempo aparece no display de 7 segmentos em milissegundos, e o programa guarda o recorde e um ranking dos 5 melhores tempos. A medição do tempo foi feita em hardware próprio, em Verilog, e as regras do jogo rodam num processador Nios II (soft processor) montado dentro da FPGA e programado em C. O projeto também tem uma saída VGA opcional, que mostra no monitor, em tamanho grande, o mesmo texto dos displays, com a cor da tela mudando conforme o momento do jogo, e um pódio com os 3 melhores tempos, que o Nios manda para o hardware desenhar. O sistema foi simulado no ModelSim, compilado no Quartus Prime Lite 18.1 e testado na placa.
 
 **Palavras-chave:** FPGA, Verilog, Nios II, soft processor, DE10-Lite.
 
@@ -73,10 +73,11 @@ Usamos a versão 18.1 do Quartus porque ela suporta a DE10-Lite e é a última e
 - O display mostra `----`. Espere: depois de 1 a 5 segundos (sorteado) todos os LEDs acendem.
 - Quando os LEDs acenderem, aperte o KEY0 o mais rápido que conseguir.
 - O display mostra seu tempo, por exemplo `0.243` (243 ms).
-- Se apertar antes dos LEDs acenderem, aparece `CEdO` e a rodada não vale.
+- Se apertar antes dos LEDs acenderem, aparece `CEdO` e a rodada não vale. Depois de 1,5 s volta pro `PLAY`.
 - Se ninguém apertar, o tempo para em `9.999`.
 - **KEY1** apaga o recorde e o ranking.
 - Quando sai um recorde novo, os LEDs piscam 3 vezes.
+- Com um monitor ligado na saída VGA, aparece um pódio com os 3 melhores tempos embaixo da tela.
 
 No computador, o terminal do Nios mostra os tempos e o ranking:
 
@@ -128,9 +129,9 @@ JOGAR.bat    grava a placa e roda o jogo
 | `display.v` | 52 | escolhe o que aparece nos displays |
 | `vga_sync.v` | 52 | sincronismo do VGA 640x480 |
 | `digito_tela.v` | 51 | desenha um dígito de 7 segmentos no monitor (tamanho configurável) |
-| `ranking_tela.v` | 91 | guarda o ranking que o Nios manda e desenha o pódio (3 melhores) |
+| `ranking_tela.v` | 87 | guarda o ranking que o Nios manda e desenha o pódio (3 melhores) |
 | `tela.v` | 106 | cor de cada pixel do monitor |
-| `reflexo_top.v` | 129 | liga tudo nos pinos da placa |
+| `reflexo_top.v` | 132 | liga tudo nos pinos da placa |
 | `teste_sem_nios_top.v` | 50 | top pra testar o hardware sem o Nios |
 
 ### 4.1 `divisor_1ms.v`
@@ -227,7 +228,7 @@ O Nios conversa com o nosso hardware por PIOs (registradores do Platform Designe
 | modo | saída | 2 | 0 = tempo, 1 = PLAY, 2 = ----, 3 = CEdO |
 | tempo | entrada | 16 | tempo medido em BCD |
 | sorteio | entrada | 12 | número sorteado |
-| ranking | saída | 32 | ranking pro monitor: bits 18..16 = posição (0 a 4), bits 15..0 = tempo em BCD (FFFF = vazio) |
+| ranking | saída | 32 | ranking pro monitor: bits 18..16 = posição (0 a 4; o monitor usa as 3 primeiras), bits 15..0 = tempo em BCD (FFFF = vazio) |
 
 ## 6. Programa em C
 
@@ -242,7 +243,7 @@ Uma rodada:
 
 1. O C mostra `PLAY` e espera o KEY0.
 2. Lê o `sorteio` e calcula a espera: 1000 ms + número.
-3. Mostra `----`, zera o cronômetro e espera, olhando o botão a cada 1 ms. Se apertarem antes, mostra `CEdO` e a rodada não vale.
+3. Mostra `----`, zera o cronômetro e espera, olhando o botão a cada 1 ms. Se apertarem antes, mostra `CEdO` por 1,5 s, a rodada não vale e volta pro `PLAY`.
 4. Acende os LEDs e arma o cronômetro.
 5. O hardware conta os ms e para sozinho quando o botão é apertado.
 6. O C lê o tempo, converte de BCD pra número, mostra no display e atualiza recorde e ranking.
@@ -419,7 +420,7 @@ Resultado da compilação (Quartus Prime Lite 18.1, 10M50DAF484C7G):
 | Memória | 273.408 bits de 1.677.312 (16%), quase tudo é a RAM de 32 KB do Nios |
 | Pinos | 75 de 360 |
 | Timing | sobra 9,189 ns no clock de 50 MHz (pior caso) |
-| Programa em C | 10 KB, sobram 20 KB pra pilha |
+| Programa em C | 11 KB, sobram 19 KB pra pilha |
 
 O timing passa com folga: o caminho mais lento leva uns 11 ns e o clock dá 20 ns por ciclo.
 
@@ -436,9 +437,10 @@ Gravamos o projeto na DE10-Lite e testamos todas as regras do jogo, primeiro com
 | Hora de apertar | os 10 LEDs acendem |
 | Apertar o KEY0 | o tempo aparece no display (ex. 0.150) e no terminal |
 | Novo recorde | os LEDs piscam 3 vezes e o terminal mostra NOVO RECORDE |
-| Apertar antes dos LEDs | display mostra `CEdO` e a rodada não vale |
+| Apertar antes dos LEDs | display mostra `CEdO`, a rodada não vale e depois de 1,5 s volta pro `PLAY` |
 | Ninguém aperta | o tempo para em `9.999` e o terminal mostra Tempo esgotado |
 | Monitor VGA | a cor e o texto mudam junto com os displays, e a barra cresce com o tempo |
+| Pódio no monitor | os 3 melhores aparecem embaixo da tela, em ordem, com ouro, prata e bronze; o KEY1 apaga |
 | Várias rodadas | o ranking fica em ordem, do menor tempo pro maior |
 | Apertar o KEY1 | recorde e ranking apagados, o terminal mostra "Recorde e ranking apagados!" |
 
@@ -461,14 +463,14 @@ O melhor tempo que conseguimos foi 0,150 s. A maioria das rodadas ficou entre 0,
 - O Programmer não acha a placa ("Programming hardware cable not detected"): falta o driver do USB-Blaster. No Windows 11 aconteceu com a gente o erro de código 39 ao instalar o driver; resolvemos desligando a Integridade de memória (Segurança do Windows > Segurança do dispositivo > Isolamento de núcleo) e reiniciando o computador.
 - O display mostra coisa estranha: algum pino errado, conferir com o manual da DE10-Lite.
 - O Eclipse dá "System ID mismatch": gravar o `.sof` de novo e gerar o BSP de novo.
-- O display fica parado em `PLAY`: o programa não está rodando no Nios.
+- O display fica em `0.000` e o monitor preto, sem sair disso: o hardware foi gravado mas o programa não está rodando no Nios. Rodar o `JOGAR.bat` (ou o Run As do Eclipse).
 - O jogo trava no meio: não pode fechar a janela do terminal do Nios, porque o `printf` fica esperando o computador ler. Se fechar, é só rodar o `JOGAR.bat` de novo.
 - O Eclipse diz que o workspace "is in use or cannot be created": tem outro Eclipse aberto (às vezes escondido, sem janela). Dá pra fechar ele pelo Gerenciador de Tarefas ("Java(TM) Platform SE binary") ou escolher outra pasta de workspace e importar os projetos de novo (seção 8.4).
 - O monitor diz "sem sinal": conferir o cabo VGA e se a entrada do monitor está em VGA. Monitor só com HDMI precisa de um adaptador VGA para HDMI ativo (com USB).
 
 ## 13. Conclusão
 
-O jogo funcionou na placa e atendeu ao que a gente queria: o tempo de reação é medido com precisão de 1 ms e a parada acontece no mesmo clock do aperto, porque quem mede é o hardware. O Nios II ficou só com as regras do jogo, que são bem mais simples de escrever em C, como o ranking e as mensagens no terminal.
+O jogo funcionou na placa e atendeu ao que a gente queria: o tempo de reação é medido com precisão de 1 ms e o tempo congela poucos clocks depois do aperto (uns 50 ns), porque quem mede é o hardware. O Nios II ficou só com as regras do jogo, que são bem mais simples de escrever em C, como o recorde, o ranking e as mensagens no terminal. O pódio no monitor mostrou bem as duas partes juntas: o C calcula o ranking e manda pelo PIO, e o Verilog desenha.
 
 A parte mais trabalhosa foi a ligação entre o Nios e o Verilog pelos PIOs, e acertar a versão do Quartus que suporta ao mesmo tempo a DE10-Lite e o Nios II no Windows. Separar o projeto em módulos pequenos ajudou bastante, porque deu pra testar cada parte no ModelSim antes de juntar tudo.
 
