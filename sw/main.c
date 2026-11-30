@@ -7,6 +7,9 @@
  *
  * KEY0 = comecar / reagir
  * KEY1 = apagar recorde e ranking
+ *
+ * O ranking aparece no terminal e tambem no monitor: o programa manda os
+ * 5 melhores tempos pro hardware pelo PIO ranking (ranking_tela.v).
  */
 #include <stdio.h>
 #include <unistd.h>
@@ -25,6 +28,7 @@
 #define ZERAR   2
 
 #define TAMANHO_RANKING 5
+#define POSICAO_VAZIA   0xFFFF   /* o hardware nao desenha essa posicao */
 
 int ranking_tempo[TAMANHO_RANKING];
 int ranking_rodada[TAMANHO_RANKING];
@@ -131,6 +135,32 @@ void adiciona_no_ranking(int tempo, int rodada)
     ranking_rodada[posicao] = rodada;
 }
 
+/* converte ms pra BCD (igual ao display). ex: 243 -> 0x0243 */
+int ms_para_bcd(int ms)
+{
+    int segundos = ms / 1000;
+    int centenas = (ms / 100) % 10;
+    int dezenas  = (ms / 10) % 10;
+    int unidades = ms % 10;
+
+    return (segundos << 12) | (centenas << 8) | (dezenas << 4) | unidades;
+}
+
+/* manda as 5 posicoes pro monitor. cada escrita no PIO leva:
+   bits 18..16 = posicao (0 a 4) e bits 15..0 = tempo em BCD */
+void manda_ranking_pra_tela(void)
+{
+    int i, valor;
+    for (i = 0; i < TAMANHO_RANKING; i++) {
+        if (i < ranking_quantidade)
+            valor = ms_para_bcd(ranking_tempo[i]);
+        else
+            valor = POSICAO_VAZIA;
+
+        IOWR_ALTERA_AVALON_PIO_DATA(RANKING_BASE, (i << 16) | valor);
+    }
+}
+
 void mostra_ranking(void)
 {
     int i;
@@ -146,6 +176,7 @@ void apaga_ranking(void)
 {
     ranking_quantidade = 0;
     recorde = 0;
+    manda_ranking_pra_tela();
     printf("\nRecorde e ranking apagados!\n");
 }
 
@@ -163,6 +194,7 @@ int main(void)
 
     acende_leds(0);
     zera_cronometro();
+    manda_ranking_pra_tela();   /* comeca com o ranking vazio na tela */
     mostra_no_display(MODO_PLAY);
 
     while (1) {
@@ -205,6 +237,8 @@ int main(void)
             mostra_no_display(MODO_CEDO);
             printf("CEDO DEMAIS! Voce apertou antes dos LEDs acenderem. Rodada nao vale.\n");
             espera_soltar_botao();
+            usleep(1500000);              /* deixa o CEdO na tela 1,5 s */
+            mostra_no_display(MODO_PLAY); /* e volta pro PLAY pra jogar de novo */
             continue;
         }
 
@@ -239,6 +273,7 @@ int main(void)
 
             adiciona_no_ranking(tempo, rodada);
             mostra_ranking();
+            manda_ranking_pra_tela();
         }
 
         espera_soltar_botao();
