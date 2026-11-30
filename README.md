@@ -22,7 +22,7 @@ Araranguá, 2026
 
 ## Resumo
 
-Este trabalho apresenta um jogo de tempo de reação feito na placa DE10-Lite (FPGA MAX 10). O jogador aperta um botão para começar, espera os LEDs acenderem depois de um tempo sorteado e aperta de novo o mais rápido que conseguir. O tempo aparece no display de 7 segmentos em milissegundos, e o programa guarda o recorde e um ranking dos 5 melhores tempos. A medição do tempo foi feita em hardware próprio, em Verilog, e as regras do jogo rodam num processador Nios II (soft processor) montado dentro da FPGA e programado em C. O projeto também tem uma saída VGA opcional, que mostra no monitor, em tamanho grande, o mesmo texto dos displays, com a cor da tela mudando conforme o momento do jogo. O sistema foi simulado no ModelSim, compilado no Quartus Prime Lite 18.1 e testado na placa.
+Este trabalho apresenta um jogo de tempo de reação feito na placa DE10-Lite (FPGA MAX 10). O jogador aperta um botão para começar, espera os LEDs acenderem depois de um tempo sorteado e aperta de novo o mais rápido que conseguir. O tempo aparece no display de 7 segmentos em milissegundos, e o programa guarda o recorde e um ranking dos 5 melhores tempos. A medição do tempo foi feita em hardware próprio, em Verilog, e as regras do jogo rodam num processador Nios II (soft processor) montado dentro da FPGA e programado em C. O projeto também tem uma saída VGA opcional, que mostra no monitor, em tamanho grande, o mesmo texto dos displays, com a cor da tela mudando conforme o momento do jogo, e o ranking dos 5 melhores, que o Nios manda para o hardware desenhar. O sistema foi simulado no ModelSim, compilado no Quartus Prime Lite 18.1 e testado na placa.
 
 **Palavras-chave:** FPGA, Verilog, Nios II, soft processor, DE10-Lite.
 
@@ -96,10 +96,10 @@ Seu tempo: 0.180 s
 
 A ideia foi dividir assim:
 
-- **Hardware (Verilog):** mede o tempo com precisão de 1 ms e para o tempo no exato momento em que o botão é apertado. Também sorteia o número da espera e controla os displays e o VGA.
+- **Hardware (Verilog):** mede o tempo com precisão de 1 ms e para o tempo no exato momento em que o botão é apertado. Também sorteia o número da espera e controla os displays e o VGA, inclusive o desenho do ranking.
 - **Nios II (C):** espera o tempo sorteado, vê se o jogador apertou cedo, acende os LEDs, lê o tempo medido e atualiza recorde e ranking.
 
-Fizemos a medição em hardware porque assim o tempo para no mesmo clock em que o botão é apertado (20 ns a 50 MHz), sem depender do programa. Se fosse no C, o tempo dependeria de quanto o laço demora para ver o botão.
+Fizemos a medição em hardware porque assim o tempo para poucos clocks depois do aperto (uns 50 ns: 2 clocks do sincronizador e 1 do cronômetro, a 50 MHz), sem depender do programa. Se fosse no C, o tempo dependeria de quanto o laço demora para ver o botão.
 
 <p align="center"><img src="docs/img/arquitetura.png" width="700"><br><i>Figura 2 - Diagrama de blocos do projeto</i></p>
 
@@ -108,7 +108,7 @@ O botão vai direto para o cronômetro, passando só pelo sincronizador. O Nios 
 Arquivos do projeto:
 
 ```
-hw/          Verilog (10 módulos)
+hw/          Verilog (11 módulos)
 sw/main.c    programa do Nios II
 sim/         testbenches e o script do ModelSim
 quartus/     scripts do Platform Designer e do Quartus, pinos e clock
@@ -127,9 +127,10 @@ JOGAR.bat    grava a placa e roda o jogo
 | `decod_7seg.v` | 26 | converte um dígito pros 7 segmentos |
 | `display.v` | 52 | escolhe o que aparece nos displays |
 | `vga_sync.v` | 52 | sincronismo do VGA 640x480 |
-| `digito_tela.v` | 47 | desenha um dígito de 7 segmentos grande no monitor |
-| `tela.v` | 82 | cor de cada pixel do monitor |
-| `reflexo_top.v` | 114 | liga tudo nos pinos da placa |
+| `digito_tela.v` | 51 | desenha um dígito de 7 segmentos no monitor (tamanho configurável) |
+| `ranking_tela.v` | 91 | guarda o ranking que o Nios manda e desenha o pódio (3 melhores) |
+| `tela.v` | 106 | cor de cada pixel do monitor |
+| `reflexo_top.v` | 129 | liga tudo nos pinos da placa |
 | `teste_sem_nios_top.v` | 50 | top pra testar o hardware sem o Nios |
 
 ### 4.1 `divisor_1ms.v`
@@ -212,7 +213,7 @@ O sistema foi montado no Platform Designer (`sistema_nios.qsys`) com estes compo
 | On-Chip Memory (32 KB) | `memoria` | guarda o programa e as variáveis |
 | JTAG UART | `jtag_uart` | manda os `printf` pro terminal do computador |
 | System ID | `sysid` | identifica o sistema |
-| PIOs | `botoes`, `leds`, `comando`, `modo`, `tempo`, `sorteio` | ligação entre o C e o Verilog |
+| PIOs | `botoes`, `leds`, `comando`, `modo`, `tempo`, `sorteio`, `ranking` | ligação entre o C e o Verilog |
 
 <p align="center"><img src="docs/img/platform_designer.png" width="700"><br><i>Figura 3 - Sistema do Nios II no Platform Designer</i></p>
 
@@ -226,6 +227,7 @@ O Nios conversa com o nosso hardware por PIOs (registradores do Platform Designe
 | modo | saída | 2 | 0 = tempo, 1 = PLAY, 2 = ----, 3 = CEdO |
 | tempo | entrada | 16 | tempo medido em BCD |
 | sorteio | entrada | 12 | número sorteado |
+| ranking | saída | 32 | ranking pro monitor: bits 18..16 = posição (0 a 4), bits 15..0 = tempo em BCD (FFFF = vazio) |
 
 ## 6. Programa em C
 
@@ -247,7 +249,7 @@ Uma rodada:
 
 A conversão do BCD separa os 4 dígitos com deslocamento e máscara. Por exemplo, `0x0243` vira 0×1000 + 2×100 + 4×10 + 3 = 243 ms.
 
-O ranking é um vetor de 5 posições. Cada tempo novo entra na posição certa (menor primeiro) e os de baixo descem uma casa.
+O ranking é um vetor de 5 posições. Cada tempo novo entra na posição certa (menor primeiro) e os de baixo descem uma casa. Depois disso o C manda as 5 posições pro monitor pelo PIO `ranking`, uma escrita por posição: o número da posição vai nos bits de cima e o tempo, já convertido pra BCD, nos de baixo. Uma posição sem tempo vai como `FFFF`, e o hardware não desenha ela.
 
 ## 7. Saída VGA
 
@@ -261,7 +263,7 @@ Se tiver um monitor ligado na saída VGA da placa, ele funciona como um display 
 | `CEdO` | amarelo | `CEdO` em preto |
 | resultado | preto | o tempo (ex. `0.243`) em branco e uma barra branca embaixo, do tamanho do tempo |
 
-O ranking continua aparecendo só no terminal do PC, porque ele fica guardado no programa em C.
+No `PLAY` e no resultado também aparece o **pódio do ranking** embaixo da tela: os 3 melhores tempos, cada um num cartão escuro, com o número da posição na cor da medalha (ouro, prata e bronze), um tracinho e o tempo em branco. O ranking completo, com 5 posições, continua no terminal. Quem calcula o ranking é o C (é ele que guarda e ordena os tempos), e o C manda ele pro hardware pelo PIO `ranking`. O `ranking_tela.v` guarda as posições numa memória pequena e desenha cada tempo com dígitos de 7 segmentos de 24 x 40 pixels, usando o mesmo `digito_tela.v` dos dígitos grandes, só que com outro tamanho. Esse é um bom exemplo do Nios e do Verilog trabalhando juntos: o C decide o que mostrar e o hardware desenha.
 
 O `vga_sync.v` gera o sincronismo de 640x480 a 60 Hz. O pixel é de 25 MHz, então ele anda um pixel a cada 2 clocks de 50 MHz. Cada linha tem 800 pixels (640 visíveis) e cada tela tem 525 linhas (480 visíveis): 25.000.000 / (800 × 525) = 60 telas por segundo.
 
@@ -330,7 +332,7 @@ Tools > Platform Designer. Adicionar estes componentes com estes nomes (o C usa 
 - `memoria`: On-Chip Memory, RAM de 32768 bytes (desmarcar "Initialize memory content")
 - `jtag_uart`: JTAG UART
 - `sysid`: System ID Peripheral
-- PIOs: `botoes` (entrada, 2 bits), `leds` (saída, 10), `comando` (saída, 2), `modo` (saída, 2), `tempo` (entrada, 16), `sorteio` (entrada, 12)
+- PIOs: `botoes` (entrada, 2 bits), `leds` (saída, 10), `comando` (saída, 2), `modo` (saída, 2), `tempo` (entrada, 16), `sorteio` (entrada, 12), `ranking` (saída, 32)
 
 Ligações:
 
@@ -344,7 +346,7 @@ Ligações:
 
 **4. Compilar o projeto completo**
 
-- Adicionar o `sistema_nios/synthesis/sistema_nios.qip`, o `hw/sorteio.v`, o `hw/vga_sync.v`, o `hw/digito_tela.v`, o `hw/tela.v` e o `hw/reflexo_top.v`, e tirar o `teste_sem_nios_top.v`.
+- Adicionar o `sistema_nios/synthesis/sistema_nios.qip`, o `hw/sorteio.v`, o `hw/vga_sync.v`, o `hw/digito_tela.v`, o `hw/ranking_tela.v`, o `hw/tela.v` e o `hw/reflexo_top.v`, e tirar o `teste_sem_nios_top.v`.
 - Top-level: `reflexo_top`. Compilar e gravar com o Programmer.
 
 **5. Programa do Nios**
@@ -398,6 +400,7 @@ Resultados do `tb_vga.v`:
 | pulso do hsync | 3,84 us |
 | linhas por tela | 525 (60 Hz) |
 | cores de cada momento | todas certas |
+| pódio do ranking (cor da medalha, cartão, tempo, ponto, posição vazia, apagar com KEY1) | tudo certo |
 | dígitos grandes (`PLAY`, `----`, `CEdO`, `0.243` e o ponto) | segmentos certos, na cor certa |
 | barra de 243 ms e de 9.999 ms | tamanho certo |
 
@@ -412,13 +415,13 @@ Resultado da compilação (Quartus Prime Lite 18.1, 10M50DAF484C7G):
 | Item | Resultado |
 |---|---|
 | Erros | 0 |
-| Elementos lógicos | 2.182 de 49.760 (4%) |
+| Elementos lógicos | 2.844 de 49.760 (6%) |
 | Memória | 273.408 bits de 1.677.312 (16%), quase tudo é a RAM de 32 KB do Nios |
 | Pinos | 75 de 360 |
-| Timing | sobra 8,151 ns no clock de 50 MHz (pior caso) |
+| Timing | sobra 9,189 ns no clock de 50 MHz (pior caso) |
 | Programa em C | 10 KB, sobram 20 KB pra pilha |
 
-O timing passa com folga: o caminho mais lento leva uns 12 ns e o clock dá 20 ns por ciclo.
+O timing passa com folga: o caminho mais lento leva uns 11 ns e o clock dá 20 ns por ciclo.
 
 <p align="center"><img src="docs/img/quartus_compilacao.png" width="650"><br><i>Figura 7 - Resumo da compilação no Quartus</i></p>
 
