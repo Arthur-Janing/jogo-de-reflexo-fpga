@@ -4,7 +4,8 @@
 // (0 = aceso, ordem g f e d c b a) e diz se o pixel (x, y) cai
 // em cima de um segmento aceso.
 //
-// Cada digito ocupa 100 x 180 pixels e cada segmento tem 16 de grossura:
+// O tamanho e configuravel. O padrao (digito grande do meio da tela) e
+// 100 x 180 pixels com segmentos de 16 de grossura. O ranking usa um menor.
 //
 //     aaaaaa
 //    f      b
@@ -16,7 +17,10 @@
 
 module digito_tela #(
     parameter X0 = 0,       // canto esquerdo do digito
-    parameter Y0 = 0        // canto de cima do digito
+    parameter Y0 = 0,       // canto de cima do digito
+    parameter L  = 100,     // largura
+    parameter A  = 180,     // altura
+    parameter G  = 16       // grossura do segmento
 ) (
     input  wire [9:0] x,
     input  wire [9:0] y,
@@ -28,16 +32,16 @@ module digito_tela #(
     wire [9:0] dx = x - X0;
     wire [9:0] dy = y - Y0;
 
-    wire dentro = (x >= X0) && (x < X0 + 100) && (y >= Y0) && (y < Y0 + 180);
+    wire dentro = (x >= X0) && (x < X0 + L) && (y >= Y0) && (y < Y0 + A);
 
     // regiao de cada segmento
-    wire seg_a = (dy < 16);
-    wire seg_g = (dy >= 82) && (dy < 98);
-    wire seg_d = (dy >= 164);
-    wire seg_f = (dx < 16)  && (dy < 90);
-    wire seg_b = (dx >= 84) && (dy < 90);
-    wire seg_e = (dx < 16)  && (dy >= 90);
-    wire seg_c = (dx >= 84) && (dy >= 90);
+    wire seg_a = (dy < G);
+    wire seg_g = (dy >= A/2 - G/2) && (dy < A/2 + G/2);
+    wire seg_d = (dy >= A - G);
+    wire seg_f = (dx < G)      && (dy < A/2);
+    wire seg_b = (dx >= L - G) && (dy < A/2);
+    wire seg_e = (dx < G)      && (dy >= A/2);
+    wire seg_c = (dx >= L - G) && (dy >= A/2);
 
     // o segmento so aparece se estiver aceso (bit em 0)
     assign aceso = dentro && ( (seg_a & ~seg[0]) | (seg_b & ~seg[1]) | (seg_c & ~seg[2]) |

@@ -4,7 +4,7 @@
 //
 // KEY0 = botao do jogo
 // KEY1 = apaga recorde/ranking
-// VGA  = tela colorida mostrando o momento do jogo (opcional, funciona sem monitor)
+// VGA  = tela colorida mostrando o momento do jogo e o ranking (opcional, funciona sem monitor)
 
 module reflexo_top (
     input  wire       MAX10_CLK1_50,
@@ -20,6 +20,7 @@ module reflexo_top (
     wire [1:0]  modo;
     wire [15:0] tempo;
     wire [11:0] numero;
+    wire [31:0] ranking;   // o Nios manda o ranking pra tela por aqui
     wire        parado;
     wire        tique;
 
@@ -40,7 +41,8 @@ module reflexo_top (
         .comando_export (comando),
         .modo_export    (modo),
         .tempo_export   (tempo),
-        .sorteio_export (numero)
+        .sorteio_export (numero),
+        .ranking_export (ranking)
     );
 
     divisor_1ms u_divisor (
@@ -97,12 +99,28 @@ module reflexo_top (
         .vsync    (VGA_VS)
     );
 
+    wire       rank_cartao, rank_tempo;
+    wire [1:0] rank_medalha;
+
+    ranking_tela u_ranking (
+        .clk        (MAX10_CLK1_50),
+        .dado       (ranking),
+        .x          (x),
+        .y          (y),
+        .no_cartao  (rank_cartao),
+        .medalha    (rank_medalha),
+        .no_tempo   (rank_tempo)
+    );
+
     tela u_tela (
         .modo     (modo),
         .contando (comando[0] & ~parado),
         .tempo    (tempo),
         .hex3     (h3), .hex2 (h2), .hex1 (h1), .hex0 (h0),
         .ponto    (p3),
+        .rank_cartao  (rank_cartao),
+        .rank_medalha (rank_medalha),
+        .rank_tempo   (rank_tempo),
         .x        (x),
         .y        (y),
         .visivel  (visivel),
