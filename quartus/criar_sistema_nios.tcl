@@ -42,6 +42,7 @@ cria_pio comando 2  Output
 cria_pio modo    2  Output
 cria_pio tempo   16 Input
 cria_pio sorteio 12 Input
+cria_pio ranking 32 Output
 
 # Clock e reset
 add_connection clk_0.clk       cpu.clk
@@ -52,7 +53,7 @@ add_connection clk_0.clk       memoria.clk1
 add_connection clk_0.clk_reset memoria.reset1
 add_connection cpu.debug_reset_request memoria.reset1
 
-foreach comp {jtag_uart sysid botoes leds comando modo tempo sorteio} {
+foreach comp {jtag_uart sysid botoes leds comando modo tempo sorteio ranking} {
     add_connection clk_0.clk       $comp.clk
     add_connection clk_0.clk_reset $comp.reset
     add_connection cpu.debug_reset_request $comp.reset
@@ -73,6 +74,7 @@ liga_dados comando.s1                 0x00011030
 liga_dados modo.s1                    0x00011040
 liga_dados tempo.s1                   0x00011050
 liga_dados sorteio.s1                 0x00011060
+liga_dados ranking.s1                 0x00011070
 
 add_connection cpu.instruction_master memoria.s1
 set_connection_parameter_value cpu.instruction_master/memoria.s1 baseAddress 0x00008000
@@ -89,7 +91,7 @@ set_interface_property clk EXPORT_OF clk_0.clk_in
 add_interface reset reset sink
 set_interface_property reset EXPORT_OF clk_0.clk_in_reset
 
-foreach pio {botoes leds comando modo tempo sorteio} {
+foreach pio {botoes leds comando modo tempo sorteio ranking} {
     add_interface $pio conduit end
     set_interface_property $pio EXPORT_OF $pio.external_connection
 }
